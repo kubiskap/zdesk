@@ -1629,7 +1629,7 @@ pub async fn display_handler(
     State(state): State<AppState>,
 ) -> Response {
     // The route's guard has already checked the cookie; this is which login it is.
-    let login = crate::auth::token_from_headers(&headers);
+    let login = crate::server::session_owner(&state, &headers);
     ws.on_upgrade(move |socket| {
         display(
             socket,

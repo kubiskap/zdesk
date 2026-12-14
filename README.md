@@ -272,6 +272,19 @@ docker run -d --name zdesk -p 52380:52380 \
   ghcr.io/andrewtheguy/zdesk:v0.0.x
 ```
 
+### Orpheus fork options
+
+`zdesk serve --noauth` disables the gateway's own login. The flag is optional
+and works independently of any identity provider. Anyone who can reach that
+listener can control its desktops, so restrict access before enabling it.
+Target credentials are still used when a target requires them.
+
+For wlshare targets, physical keyboard events carry the logical key reported
+by the browser. This follows the client's active layout for printable keys
+available in the remote wlshare keymap. Shortcuts and RDP continue to use
+physical key codes. Composed text outside the remote layout can be pasted
+through the clipboard.
+
 ### Control plane: `zdesk tui`
 
 On a desktop with a browser and a keychain on the same machine (macOS, Windows,

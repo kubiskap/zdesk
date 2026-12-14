@@ -60,6 +60,9 @@ pub enum Commands {
 
         #[arg(short, long, env = "ZDESK_LISTEN")]
         listen: Option<String>,
+
+        #[arg(long)]
+        noauth: bool,
     },
 
     #[cfg(feature = "tui")]
@@ -302,10 +305,11 @@ mod tests {
     #[test]
     fn serve_config_is_optional() {
         let cli = Cli::try_parse_from(["zdesk", "serve"]).unwrap();
-        let Commands::Serve { config, listen } = cli.command else {
+        let Commands::Serve { config, listen, noauth } = cli.command else {
             panic!("expected the serve subcommand");
         };
         assert!(config.is_none());
+        assert!(!noauth);
         assert!(listen.is_none(), "unset means the config file decides");
     }
 

@@ -273,6 +273,20 @@ pub fn keysym(code: &str, shift: bool) -> Option<u32> {
     Some(sym)
 }
 
+/// Convert a logical browser key to the X11 keysym used by wlshare.
+#[cfg(feature = "wlshare")]
+pub fn browser_keysym(key: &str) -> Option<u32> {
+    if key == "AltGraph" {
+        return Some(0xfe03);
+    }
+    let mut chars = key.chars();
+    let character = chars.next()?;
+    if character.is_control() || chars.next().is_some() {
+        return None;
+    }
+    Some(xkeysym::Keysym::from_char(character).raw())
+}
+
 #[cfg(test)]
 mod tests {
     use super::{apple_keysym, keysym, scancode};
@@ -381,6 +395,20 @@ mod tests {
         "Numpad8",
         "Numpad9",
     ];
+
+    #[cfg(feature = "wlshare")]
+    #[test]
+    fn interprets_single_character_from_the_active_browser_layout() {
+        use super::browser_keysym as key;
+        assert_eq!(key("z"), Some(u32::from('z')));
+        assert_eq!(key("y"), Some(u32::from('y')));
+        assert_eq!(key("ě"), Some(0x01ec));
+        assert_eq!(key("é"), Some(0x00e9));
+        assert_eq!(key("€"), Some(0x20ac));
+        assert_eq!(key("AltGraph"), Some(0xfe03));
+        assert_eq!(key("Enter"), None);
+        assert_eq!(key("Dead"), None);
+    }
 
     #[test]
     fn maps_common_letters() {

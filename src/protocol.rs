@@ -268,6 +268,9 @@ pub enum ClientMsg {
         code: String,
         pressed: bool,
         caps: bool,
+        /// The logical value reported by the browser for wlshare.
+        #[serde(default)]
+        key: Option<String>,
     },
     /// Requested desktop size in *points* — the client's available CSS pixels,
     /// as they are. The engine turns points into pixels at the density it is
@@ -2490,6 +2493,7 @@ mod tests {
                 code,
                 pressed,
                 caps,
+                ..
             } => {
                 assert_eq!(code, "KeyA");
                 assert!(!pressed);

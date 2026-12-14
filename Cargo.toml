@@ -39,7 +39,7 @@ default = ["tui", "wlshare"]
 # pictures, sound, camera and microphone. Without it a target of the subtype is
 # refused at startup, and nothing of wlshare is built or linked; a plain `vnc`
 # target still reads a wlshare server through the RFB baseline.
-wlshare = ["dep:wlshare-proto"]
+wlshare = ["dep:wlshare-proto", "dep:xkeysym"]
 tui = [
     "dep:crossterm",
     "dep:jiff",
@@ -53,6 +53,7 @@ tui = [
 ]
 
 [dependencies]
+xkeysym = { version = "0.2.1", optional = true }
 axum = { version = "0.8", features = ["ws"] }
 # `fs` for the one file read per request, `[branding].logo`; nothing else here
 # touches the filesystem asynchronously.

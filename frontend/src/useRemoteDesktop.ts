@@ -3253,7 +3253,7 @@ export function useRemoteDesktop(
     // Taken apart from the DOM event so the translation and the held-key
     // bookkeeping have one home. In an installed app window the chords a normal
     // browser tab keeps — ⌘W, ⌘T and the rest — arrive here as ordinary key events.
-    const sendWire = (translated: TranslatedKey[]) => {
+    const sendWire = (translated: TranslatedKey[], logicalKey?: string) => {
       for (const key of translated) {
         // The code on the wire, which on a PC keyboard driving a Mac is not the
         // code that was typed: the left Alt key is Command there
@@ -3268,7 +3268,7 @@ export function useRemoteDesktop(
         } else {
           pressedKeys.delete(wire);
         }
-        send({ type: "key", ...key, code: wire });
+        send({ type: "key", ...key, code: wire, key: logicalKey });
       }
     };
     const emitKey = (
@@ -3276,12 +3276,14 @@ export function useRemoteDesktop(
       pressed: boolean,
       caps: boolean,
       meta: boolean,
+      logicalKey?: string,
     ) => {
       sendWire(
         macKeys.translate(
           { code, pressed, caps, meta },
           macKeyOverridesActiveRef.current,
         ),
+        logicalKey,
       );
     };
     // A lapsed modifier goes out as the keyup it stands in for, through the
@@ -3306,7 +3308,11 @@ export function useRemoteDesktop(
     const sendTranslated = (e: KeyboardEvent, pressed: boolean) => {
       e.preventDefault();
       releaseLapsed(heldModifiers.key(e.code, pressed, modifierFlags(e)), e);
-      emitKey(e.code, pressed, e.getModifierState("CapsLock"), e.metaKey);
+      const altGraph = e.getModifierState("AltGraph");
+      const logicalKey = pressed && !e.metaKey && (!e.ctrlKey || altGraph)
+        ? e.key
+        : undefined;
+      emitKey(e.code, pressed, e.getModifierState("CapsLock"), e.metaKey, logicalKey);
     };
     const onKeyDown = (e: KeyboardEvent) => sendTranslated(e, true);
     const onKeyUp = (e: KeyboardEvent) => sendTranslated(e, false);

@@ -80,6 +80,11 @@ en = "Address to listen on — overrides [server].listen (default: 127.0.0.1:523
 zh-CN = "监听地址，覆盖 [server].listen（默认：127.0.0.1:52380）。可以是 host:port（IPv6 地址要加方括号，如 [::1]:52380），也可以是 unix:<path>，即供本机反向代理连接的套接字。浏览器需要 host:port 形式"
 zh-TW = "監聽位址，覆寫 [server].listen（預設：127.0.0.1:52380）。可以是 host:port（IPv6 位址要加方括號，如 [::1]:52380），也可以是 unix:<path>，即供本機反向代理連線的通訊端。瀏覽器需要 host:port 形式"
 
+["cli.serve.noauth.help"]
+en = "Disable web authentication. Anyone who can reach the gateway can control its desktops."
+zh-CN = "禁用 Web 身份验证。任何能访问网关的人都可以控制其远程桌面。"
+zh-TW = "停用 Web 身分驗證。任何能存取閘道的人都可以控制其遠端桌面。"
+
 # tui
 
 ["cli.tui.about"]

@@ -33,7 +33,7 @@ async fn main() -> anyhow::Result<()> {
         .unwrap_or_else(|e| e.exit());
 
     match cli.command {
-        Commands::Serve { config, listen } => {
+        Commands::Serve { config, listen, noauth } => {
             // The listen address is the one thing a deployment says outside the
             // file — `--listen`, or `ZDESK_LISTEN` for a container that has an
             // environment but no argv to edit. Everything else comes from the
@@ -58,10 +58,11 @@ async fn main() -> anyhow::Result<()> {
             };
             file.unlock(key.as_ref())
                 .with_context(|| format!("in config file {}", path.display()))?;
-            let config = file.resolve_with(
+            let config = file.resolve_with_auth(
                 listen.as_deref(),
                 &zdesk::config::state_dir(&path),
                 &zdesk::config::data_dir(path.parent().unwrap_or(std::path::Path::new(""))),
+                noauth,
             )?;
             serve(config).await?;
         }
@@ -418,6 +419,9 @@ async fn serve(config: AppConfig) -> anyhow::Result<()> {
             "  target {:?}: {}:{} ({:?})",
             target.name, target.host, target.port, target.protocol
         );
+    }
+    if config.auth.is_disabled() {
+        log::warn!("web authentication disabled with --noauth");
     }
     if let Some(login) = config.auth.login() {
         info!("web login: user {:?}", login.username());

@@ -252,21 +252,16 @@ pub fn router_with_sessions(
     // `status` is the exception, and registering it either way is the point: the
     // page asks the same question on both, and there it answers yes because the
     // control plane adds the launch token to every request it forwards.
-    #[cfg(feature = "tui")]
-    let auth_routes = match config.auth {
-        GatewayAuth::Login(_) => Router::new()
+    let auth_routes = if config.auth.login().is_some() {
+        Router::new()
             .route("/auth/login", post(login_handler))
-            .route("/auth/logout", post(logout_handler)),
-        GatewayAuth::Token(_) => Router::new()
+            .route("/auth/logout", post(logout_handler))
+    } else {
+        Router::new()
             .route("/auth/login", post(no_login_handler))
-            .route("/auth/logout", post(no_login_handler)),
+            .route("/auth/logout", post(no_login_handler))
     }
     .route("/auth/status", get(status_handler));
-    #[cfg(not(feature = "tui"))]
-    let auth_routes = Router::new()
-        .route("/auth/login", post(login_handler))
-        .route("/auth/logout", post(logout_handler))
-        .route("/auth/status", get(status_handler));
 
     let base_path = config.base_path.clone();
     let state = AppState {
@@ -389,12 +384,22 @@ async fn state_version(mut response: Response) -> Response {
 /// [`require_auth`] and [`status_handler`] so the guard and the answer about the
 /// guard cannot drift apart.
 fn authenticate(state: &AppState, headers: &HeaderMap) -> bool {
+    if state.config.auth.is_disabled() {
+        return true;
+    }
     let Some(presented) = auth::token_from_headers(headers) else {
         return false;
     };
     // Login validation also refreshes the session's sliding expiry. A managed
     // gateway instead compares the launch token inside `GatewayAuth`.
     state.config.auth.authenticates(&state.auth, &presented)
+}
+
+pub(crate) fn session_owner(state: &AppState, headers: &HeaderMap) -> Option<String> {
+    if state.config.auth.is_disabled() {
+        return Some(String::new());
+    }
+    auth::token_from_headers(headers)
 }
 
 /// `Set-Cookie` attributes for the session cookie. `Secure` cookies set over
@@ -567,7 +572,6 @@ async fn logo_handler(State(state): State<AppState>) -> ApiResult<impl IntoRespo
 /// for a routing mistake; a 403 says the request was understood and is not allowed
 /// here — which is the truth, and it is the same answer whatever credentials are
 /// offered, since a worker holds none to check them against.
-#[cfg(feature = "tui")]
 async fn no_login_handler() -> AppError {
     AppError::Forbidden
 }
@@ -821,7 +825,7 @@ async fn claim_handler(
     Json(req): Json<ClaimRequest>,
 ) -> ApiResult<Json<ClaimResponse>> {
     // The route's guard has already checked the cookie, so it is there.
-    let login = auth::token_from_headers(&headers).unwrap_or_default();
+    let login = session_owner(&state, &headers).unwrap_or_default();
     let session_id = state
         .sessions
         .claim(req.force, req.session_id.as_deref(), &login)?;
@@ -1049,6 +1053,28 @@ mod tests {
             hevc_wasm: None,
             base_path: String::new(),
             language: Default::default(),
+        }
+    }
+
+    #[tokio::test]
+    async fn noauth_is_opt_in_for_protected_routes() {
+        use tower::ServiceExt as _;
+
+        for (disabled, expected) in [(false, StatusCode::UNAUTHORIZED), (true, StatusCode::OK)] {
+            let mut config = router_config();
+            if disabled {
+                config.auth = crate::auth::GatewayAuth::Disabled;
+            }
+            let response = router(config, Throughput::default(), None)
+                .oneshot(
+                    axum::http::Request::builder()
+                        .uri("/api/targets")
+                        .body(axum::body::Body::empty())
+                        .unwrap(),
+                )
+                .await
+                .unwrap();
+            assert_eq!(response.status(), expected);
         }
     }
 

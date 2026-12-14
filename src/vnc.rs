@@ -9094,6 +9094,7 @@ fn translate_input(
             code,
             pressed,
             caps,
+            key,
         } => {
             // CapsLock is never forwarded: leaving the server's Lock modifier
             // off keeps our pre-resolved keysym from being re-cased by
@@ -9118,7 +9119,16 @@ fn translate_input(
                 } else {
                     shift_down
                 };
-                match keysym(&code, shift) {
+                #[cfg(feature = "wlshare")]
+                let logical = matches!(wheel, Wheel::Wlshare { .. })
+                    .then(|| key.as_deref().and_then(keymap::browser_keysym))
+                    .flatten();
+                #[cfg(not(feature = "wlshare"))]
+                let logical = {
+                    let _ = key;
+                    None
+                };
+                match logical.or_else(|| keysym(&code, shift)) {
                     Some(sym) => {
                         pressed_keys.insert(code, sym);
                         vec![key_event(true, sym).to_vec()]
@@ -15057,6 +15067,7 @@ mod tests {
                 code: code.to_owned(),
                 pressed,
                 caps,
+                key: None,
             },
             &Buttons::Rfb,
             &mut mask,
@@ -16365,6 +16376,7 @@ mod tests {
             code: "KeyA".into(),
             pressed: true,
             caps: false,
+            key: None,
         };
         assert!(matches!(held.hold(key), Some(ClientMsg::Key { .. })));
         let click = ClientMsg::MouseButton {

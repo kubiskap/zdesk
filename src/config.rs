@@ -2759,6 +2759,16 @@ impl ConfigFile {
         state_dir: &Path,
         data_dir: &Path,
     ) -> anyhow::Result<AppConfig> {
+        self.resolve_with_auth(listen, state_dir, data_dir, false)
+    }
+
+    pub fn resolve_with_auth(
+        self,
+        listen: Option<&str>,
+        state_dir: &Path,
+        data_dir: &Path,
+        noauth: bool,
+    ) -> anyhow::Result<AppConfig> {
         let server = self.server.unwrap_or_default();
         let listen = match (listen, server.listen.as_deref()) {
             (Some(value), _) => parse_listen(value).context("invalid --listen address")?,
@@ -2772,33 +2782,38 @@ impl ConfigFile {
             .transpose()
             .context("invalid [server].base_path")?
             .unwrap_or_default();
-        let username = server
-            .site_username
-            .as_deref()
-            .map(str::trim)
-            .filter(|s| !s.is_empty());
-        let hash = server
-            .site_passwd_hash
-            .as_deref()
-            .map(str::trim)
-            .filter(|s| !s.is_empty());
-        let (Some(username), Some(hash)) = (username, hash) else {
-            anyhow::bail!(
-                "[server].site_username and [server].site_passwd_hash are required — \
-                 site_passwd_hash is what `zdesk password hash` prints"
-            );
+        let auth = if noauth {
+            GatewayAuth::Disabled
+        } else {
+            let username = server
+                .site_username
+                .as_deref()
+                .map(str::trim)
+                .filter(|s| !s.is_empty());
+            let hash = server
+                .site_passwd_hash
+                .as_deref()
+                .map(str::trim)
+                .filter(|s| !s.is_empty());
+            let (Some(username), Some(hash)) = (username, hash) else {
+                anyhow::bail!(
+                    "[server].site_username and [server].site_passwd_hash are required — \
+                     site_passwd_hash is what `zdesk password hash` prints"
+                );
+            };
+            crate::vault::check_hash_value(SITE_PASSWD_HASH, hash)?;
+            // The hash is `None` here when the file was only checked, never unlocked;
+            // such a login lets nobody in (see `SiteLogin::verify`).
+            let login = SiteLogin::new(username, server.site_passwd_bcrypt.map(|hash| hash.0))
+                .context("invalid [server] web login")?;
+            GatewayAuth::Login(login)
         };
-        crate::vault::check_hash_value(SITE_PASSWD_HASH, hash)?;
-        // The hash is `None` here when the file was only checked, never unlocked;
-        // such a login lets nobody in (see `SiteLogin::verify`).
-        let login = SiteLogin::new(username, server.site_passwd_bcrypt.map(|hash| hash.0))
-            .context("invalid [server] web login")?;
         let branding = Self::resolve_branding(self.branding.as_ref())?;
         Ok(AppConfig {
             listen,
             // Non-empty is guaranteed by `parse`.
             targets: self.targets,
-            auth: GatewayAuth::Login(login),
+            auth,
             branding,
             meter: Self::resolve_meter(self.meter, state_dir),
             hevc_wasm: Self::resolve_hevc_wasm(self.hevc_wasm, data_dir),

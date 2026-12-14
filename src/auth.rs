@@ -159,13 +159,12 @@ fn digest(text: &str) -> [u8; 32] {
 
 /// How this process decides that a request may proceed at all.
 ///
-/// One of the two, fixed at startup: a `serve` gateway can only be a
-/// [`Self::Login`] and a `serve-worker` one can only be a [`Self::Token`]. That
-/// is the point of an enum here rather than two optional fields — neither mode
-/// carries a way in that it does not use, and `require_auth` in
-/// [`crate::server`] matches on this and on nothing else.
+/// A mode fixed at startup. Served gateways use a site login unless explicitly
+/// started with `--noauth`. Managed workers use their per-launch token.
 #[derive(Clone, Debug)]
 pub enum GatewayAuth {
+    /// Explicitly unauthenticated single-user gateway.
+    Disabled,
     /// A web login: the `[server]` username and password, the `zdesk_session`
     /// cookie, and the [`AuthSessions`] behind it.
     Login(SiteLogin),
@@ -178,11 +177,16 @@ pub enum GatewayAuth {
 }
 
 impl GatewayAuth {
+    pub fn is_disabled(&self) -> bool {
+        matches!(self, Self::Disabled)
+    }
+
     /// The login credential when this is a deployed gateway. A managed gateway
     /// has no interactive login endpoint.
     pub fn login(&self) -> Option<&SiteLogin> {
         match self {
             Self::Login(login) => Some(login),
+            Self::Disabled => None,
             #[cfg(feature = "tui")]
             Self::Token(_) => None,
         }
@@ -193,6 +197,7 @@ impl GatewayAuth {
     pub fn authenticates(&self, sessions: &AuthSessions, presented: &str) -> bool {
         match self {
             Self::Login(_) => sessions.validate(presented),
+            Self::Disabled => true,
             #[cfg(feature = "tui")]
             Self::Token(expected) => expected.matches(presented),
         }
